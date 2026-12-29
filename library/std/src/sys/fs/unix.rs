@@ -275,6 +275,7 @@ struct DirStream(*mut libc::DIR);
 // dir::Dir requires openat support
 cfg_select! {
     any(
+        target_os = "amigaos",
         target_os = "redox",
         target_os = "espidf",
         target_os = "horizon",
@@ -992,8 +993,10 @@ pub(crate) fn debug_assert_fd_is_open(fd: RawFd) {
 
 impl Drop for DirStream {
     fn drop(&mut self) {
-        // dirfd isn't supported everywhere
+        // dirfd isn't supported everywhere. On AmigaOS, clib4 reads a directory
+        // through a dos.library lock, so dirfd fails with ENOTSUP.
         #[cfg(not(any(
+            target_os = "amigaos",
             target_os = "redox",
             target_os = "nto",
             target_os = "qnx",
@@ -2056,10 +2059,11 @@ pub fn symlink(original: &CStr, link: &CStr) -> io::Result<()> {
 pub fn link(original: &CStr, link: &CStr) -> io::Result<()> {
     cfg_select! {
         any(
-            // VxWorks, Redox and ESP-IDF lack `linkat`, so use `link` instead.
+            // AmigaOS, VxWorks, Redox and ESP-IDF lack `linkat`, so use `link` instead.
             // POSIX leaves it implementation-defined whether `link` follows
             // symlinks, so rely on the `symlink_hard_link` test in
             // library/std/src/fs/tests.rs to check the behavior.
+            target_os = "amigaos",
             target_os = "vxworks",
             target_os = "redox",
             target_os = "espidf",
@@ -2440,7 +2444,12 @@ pub fn lchown(path: &Path, uid: u32, gid: u32) -> io::Result<()> {
     Err(io::const_error!(io::ErrorKind::Unsupported, "lchown not supported by vxworks"))
 }
 
-#[cfg(not(any(target_os = "fuchsia", target_os = "vxworks", target_os = "wasi")))]
+#[cfg(not(any(
+    target_os = "amigaos",
+    target_os = "fuchsia",
+    target_os = "vxworks",
+    target_os = "wasi"
+)))]
 pub fn chroot(dir: &Path) -> io::Result<()> {
     run_path_with_cstr(dir, &|dir| cvt(unsafe { libc::chroot(dir.as_ptr()) }).map(|_| ()))
 }
@@ -2449,6 +2458,11 @@ pub fn chroot(dir: &Path) -> io::Result<()> {
 pub fn chroot(dir: &Path) -> io::Result<()> {
     let _ = dir;
     Err(io::const_error!(io::ErrorKind::Unsupported, "chroot not supported by vxworks"))
+}
+
+#[cfg(target_os = "amigaos")]
+pub fn chroot(_: &Path) -> io::Result<()> {
+    Err(io::const_error!(io::ErrorKind::Unsupported, "chroot not supported by AmigaOS"))
 }
 
 #[cfg(not(target_os = "wasi"))]
@@ -2460,8 +2474,9 @@ pub fn mkfifo(path: &Path, mode: u32) -> io::Result<()> {
 
 pub use remove_dir_impl::remove_dir_all;
 
-// Fallback for REDOX, ESP-ID, Horizon, Vita, Vxworks and Miri
+// Fallback for AmigaOS, REDOX, ESP-ID, Horizon, Vita, Vxworks and Miri
 #[cfg(any(
+    target_os = "amigaos",
     target_os = "redox",
     target_os = "espidf",
     target_os = "horizon",
@@ -2478,6 +2493,7 @@ mod remove_dir_impl {
 
 // Modern implementation using openat(), unlinkat() and fdopendir()
 #[cfg(not(any(
+    target_os = "amigaos",
     target_os = "redox",
     target_os = "espidf",
     target_os = "horizon",
