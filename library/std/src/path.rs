@@ -195,6 +195,11 @@ pub enum Prefix<'a> {
     /// Prefix `C:` for the given disk drive.
     #[stable(feature = "rust1", since = "1.0.0")]
     Disk(#[stable(feature = "rust1", since = "1.0.0")] u8),
+
+    /// The volume, device or assign of an AmigaOS path, e.g., `Work:`.
+    #[cfg(target_os = "amigaos")]
+    #[unstable(feature = "amigaos_path_volume", issue = "none")]
+    Volume(&'a OsStr),
 }
 
 impl<'a> Prefix<'a> {
@@ -213,6 +218,8 @@ impl<'a> Prefix<'a> {
             UNC(x, y) => 2 + os_str_len(x) + if os_str_len(y) > 0 { 1 + os_str_len(y) } else { 0 },
             DeviceNS(x) => 4 + os_str_len(x),
             Disk(_) => 2,
+            #[cfg(target_os = "amigaos")]
+            Volume(x) => os_str_len(x) + 1,
         }
     }
 
@@ -1352,6 +1359,19 @@ impl PathBuf {
             && comps.prefix.unwrap().is_drive()
         {
             need_sep = false
+        }
+
+        // `Work:` needs none either, and its root is `Work:` itself.
+        #[cfg(target_os = "amigaos")]
+        if comps.prefix_len() > 0 {
+            let volume = comps.prefix_len();
+            if path.as_os_str().as_encoded_bytes() == b"/" {
+                self.inner.truncate(volume);
+                return;
+            }
+            if volume == self.inner.len() {
+                need_sep = false;
+            }
         }
 
         let need_clear = if cfg!(target_os = "cygwin") {
