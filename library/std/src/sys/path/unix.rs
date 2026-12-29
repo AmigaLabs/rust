@@ -9,12 +9,27 @@ pub const fn is_verbatim_sep(b: u8) -> bool {
     is_sep_byte(b)
 }
 
+#[cfg(not(target_os = "amigaos"))]
 #[inline]
 pub fn parse_prefix(_: &OsStr) -> Option<Prefix<'_>> {
     None
 }
 
-pub const HAS_PREFIXES: bool = false;
+/// "Work:" in "Work:dir/file": a volume, a device or an assign. A colon after
+/// the first separator is part of a name, and ":dir" has no volume.
+#[cfg(target_os = "amigaos")]
+#[inline]
+pub fn parse_prefix(path: &OsStr) -> Option<Prefix<'_>> {
+    let bytes = path.as_encoded_bytes();
+    let colon = bytes.iter().position(|&b| b == b':' || is_sep_byte(b))?;
+    if colon == 0 || bytes[colon] != b':' {
+        return None;
+    }
+    // SAFETY: the slice ends right before an ASCII character.
+    Some(Prefix::Volume(unsafe { OsStr::from_encoded_bytes_unchecked(&bytes[..colon]) }))
+}
+
+pub const HAS_PREFIXES: bool = cfg!(target_os = "amigaos");
 
 /// Make a POSIX path absolute without changing its semantics.
 pub(crate) fn absolute(path: &Path) -> io::Result<PathBuf> {
