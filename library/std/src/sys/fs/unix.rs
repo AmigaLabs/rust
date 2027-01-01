@@ -992,7 +992,8 @@ pub(crate) fn debug_assert_fd_is_open(fd: RawFd) {
 
 impl Drop for DirStream {
     fn drop(&mut self) {
-        // dirfd isn't supported everywhere
+        // dirfd isn't supported everywhere. On AmigaOS clib4 returns 0 for a
+        // stream from opendir(), which is not that stream's descriptor.
         #[cfg(not(any(
             target_os = "redox",
             target_os = "nto",
@@ -1004,6 +1005,7 @@ impl Drop for DirStream {
             target_os = "vxworks",
             target_os = "rtems",
             target_os = "nuttx",
+            target_os = "amigaos",
         )))]
         {
             let fd = unsafe { libc::dirfd(self.0) };
